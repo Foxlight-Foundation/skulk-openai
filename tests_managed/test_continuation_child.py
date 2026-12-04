@@ -415,6 +415,8 @@ async def test_lost_receipt_is_recovered_without_resubmitting_generation(
     tmp_path: Path,
     disconnected_half_close: bool,
 ) -> None:
+    if disconnected_half_close and sys.platform == "win32":
+        pytest.skip("Windows named pipes do not support socket half-close")
     store, credential = await enrolled(tmp_path)
     proof, raw = signed(store, credential, [USER])
     async with managed_child(

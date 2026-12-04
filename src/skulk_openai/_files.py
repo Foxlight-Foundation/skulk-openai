@@ -5,6 +5,7 @@ capability SDK modules outside its opt-in managed entrypoints.
 """
 
 import ctypes
+import errno
 import os
 import stat
 import sys
@@ -422,19 +423,22 @@ def open_regular_read_fd(
         try:
             if _kernel32.GetFileType(handle) != _FILE_TYPE_DISK:
                 raise ValueError("not a regular disk file")
-            if require_private and not _handle_is_owner_only(handle):
-                raise ValueError("file must be owner-only")
             descriptor = msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
         except BaseException:
             _kernel32.CloseHandle(handle)
             raise
         try:
             info = os.fstat(descriptor)
-            if (
-                not stat.S_ISREG(info.st_mode)
-                or (info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT) != 0
-            ):
+            if (info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT) != 0:
+                raise OSError(
+                    errno.ELOOP, "Too many levels of symbolic links", str(path)
+                )
+            if not stat.S_ISREG(info.st_mode):
                 raise ValueError("not a regular file")
+            if require_private and not _handle_is_owner_only(
+                msvcrt.get_osfhandle(descriptor)
+            ):
+                raise ValueError("file must be owner-only")
             return descriptor, info
         except BaseException:
             os.close(descriptor)

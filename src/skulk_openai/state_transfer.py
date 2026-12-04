@@ -426,8 +426,8 @@ def snapshot_state(store: CredentialStore, destination: Path) -> StateSnapshot:
         state_digest = _digest(connection)
         path = destination / "credentials.sqlite3"
         _private_write(path, b"")
-        with sqlite3.connect(
-            store.path.as_uri() + "?mode=ro", uri=True, timeout=3
+        with closing(
+            sqlite3.connect(store.path.as_uri() + "?mode=ro", uri=True, timeout=3)
         ) as source:
             target = sqlite3.connect(path)
             try:
@@ -460,8 +460,10 @@ def verify_snapshot(root: Path) -> StateSnapshot:
         != receipt.key_sha256
     ):
         raise AuthFailure("credentials_unavailable")
-    with sqlite3.connect(
-        (root / "credentials.sqlite3").as_uri() + "?mode=ro", uri=True, timeout=3
+    with closing(
+        sqlite3.connect(
+            (root / "credentials.sqlite3").as_uri() + "?mode=ro", uri=True, timeout=3
+        )
     ) as connection:
         if _digest(connection) != receipt.state_digest:
             raise AuthFailure("credentials_unavailable")
@@ -571,8 +573,12 @@ def restore_quarantined(backup: Path, destination: Path) -> CredentialStore:
         # recognized journal name until restored authority is quarantined.
         target = destination / "state-transfer.sqlite3"
         _private_write(target, b"")
-        with sqlite3.connect(
-            (backup / "credentials.sqlite3").as_uri() + "?mode=ro", uri=True, timeout=3
+        with closing(
+            sqlite3.connect(
+                (backup / "credentials.sqlite3").as_uri() + "?mode=ro",
+                uri=True,
+                timeout=3,
+            )
         ) as source:
             connection = sqlite3.connect(target)
             try:
@@ -588,7 +594,7 @@ def restore_quarantined(backup: Path, destination: Path) -> CredentialStore:
             snapshot.key_sha256
         ):
             raise AuthFailure("credentials_unavailable")
-        with sqlite3.connect(target) as copied:
+        with closing(sqlite3.connect(target)) as copied:
             if _digest(copied) != snapshot.state_digest:
                 raise AuthFailure("credentials_unavailable")
             _verify_windows(copied, key)
@@ -598,11 +604,7 @@ def restore_quarantined(backup: Path, destination: Path) -> CredentialStore:
         os.link(target, destination / "credentials.sqlite3", follow_symlinks=False)
         target.unlink()
         pending.unlink()
-        directory = os.open(destination, os.O_RDONLY)
-        try:
-            os.fsync(directory)
-        finally:
-            os.close(directory)
+        sync_directory(destination)
     return CredentialStore(destination)
 
 
@@ -630,11 +632,7 @@ class NativeInitialization(FrozenContract):
 
 
 def _synchronize_directory(root: Path) -> None:
-    descriptor = os.open(root, os.O_RDONLY)
-    try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
+    sync_directory(root)
 
 
 def initialize_native_state(

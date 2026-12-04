@@ -30,6 +30,11 @@ _REPO = Path(__file__).resolve().parents[1]
 
 async def cli(*arguments: str, stdin: bytes = b"") -> tuple[int, bytes, bytes]:
     """Run the account-free command with an environment containing no credentials."""
+    env = {"PATH": os.defpath, "PYTHONPATH": str(_REPO / "src")}
+    if sys.platform == "win32":
+        for key in ("SYSTEMROOT", "USERPROFILE", "TEMP", "TMP"):
+            if key in os.environ:
+                env[key] = os.environ[key]
     process = await asyncio.create_subprocess_exec(
         sys.executable,
         "-m",
@@ -38,7 +43,7 @@ async def cli(*arguments: str, stdin: bytes = b"") -> tuple[int, bytes, bytes]:
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
-        env={"PATH": os.defpath, "PYTHONPATH": str(_REPO / "src")},
+        env=env,
     )
     stdout, stderr = await asyncio.wait_for(process.communicate(stdin), 5)
     assert process.returncode is not None
