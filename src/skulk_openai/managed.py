@@ -868,6 +868,7 @@ async def _serve(startup: Startup, configuration: Configuration) -> None:
         finally:
             writer.close()
             await writer.wait_closed()
+            await asyncio.sleep(0)
 
 
 def main() -> None:

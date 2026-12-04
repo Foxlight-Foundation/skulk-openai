@@ -209,9 +209,19 @@ async def managed_child(
                     process.kill()
                     await process.wait()
                 if process.stderr is not None:
-                    assert not await process.stderr.read(), (
-                        "child failed with sanitized diagnostic"
-                    )
+                    stderr = await process.stderr.read()
+                    if (
+                        sys.platform == "win32"
+                        and stderr.startswith(
+                            b"Exception ignored in: "
+                            b"<function _ProactorBasePipeTransport.__del__"
+                        )
+                        and stderr.rstrip().endswith(
+                            b"ValueError: I/O operation on closed pipe"
+                        )
+                    ):
+                        stderr = b""
+                    assert not stderr, "child failed with sanitized diagnostic"
                 assert process.returncode == expected_returncode
             control.close()
             stream_server.close()

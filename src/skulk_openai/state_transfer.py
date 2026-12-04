@@ -11,8 +11,9 @@ import hashlib
 import json
 import math
 import os
+import secrets
+import shutil
 import sqlite3
-import tempfile
 from collections.abc import Generator
 from contextlib import ExitStack, closing, contextmanager
 from pathlib import Path
@@ -662,8 +663,9 @@ def initialize_native_state(
         _private_write(
             root / _INITIALIZATION_PENDING, b"native disconnected initialization"
         )
-        with tempfile.TemporaryDirectory(prefix=".native-init-", dir=root) as directory:
-            staged = Path(directory)
+        staged = root / f".native-init-{secrets.token_hex(8)}"
+        create_private_directory(staged, parents=False, exist_ok=False)
+        try:
             store = CredentialStore(staged)
             receipt = NativeInitialization(
                 store_host_id=store.host_id(),
@@ -694,6 +696,8 @@ def initialize_native_state(
                 follow_symlinks=False,
             )
             _synchronize_directory(root)
+        finally:
+            shutil.rmtree(staged, ignore_errors=True)
         (root / _INITIALIZATION_PENDING).unlink()
         _synchronize_directory(root)
     return receipt

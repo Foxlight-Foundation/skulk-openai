@@ -20,6 +20,7 @@ from skulk_openai.checkpoints import CheckpointStore
 from skulk_openai.continuation_client import read_key, write_key
 from skulk_openai.management import ManagementServer
 from skulk_openai.settings import IntegrationSettings, account_binding
+from tests._permissions import is_private_path
 from tests.test_admission import prepared
 from tests.test_management import browser
 from tests.test_sessions import Clock
@@ -87,7 +88,7 @@ async def test_owner_approves_public_key_and_client_cli_signs_exact_bytes(
     key = read_key(key_file)
     public = _OBJECT.validate_json(stdout)
     assert public == {"public_key": key.public_key}
-    assert key_file.stat().st_mode & 0o077 == 0
+    assert is_private_path(key_file, directory=False)
     async with browser(ManagementServer(capability, checkpoints=store)) as client:
         response = await client.post(
             "/api/clients/register",
