@@ -425,8 +425,11 @@ async def test_callback_cannot_change_host_scheme_or_path(
 
 
 def test_loose_permissions_and_symlink_are_refused(tmp_path: Path) -> None:
+    from tests._permissions import create_private_directory, expose_permissions
+
     root = tmp_path / "provider"
-    root.mkdir(mode=0o755)
+    create_private_directory(root, parents=False, exist_ok=False)
+    expose_permissions(root, directory=True)
     with pytest.raises(AuthFailure, match="credentials_unavailable"):
         CredentialStore(root)
     link = tmp_path / "link"

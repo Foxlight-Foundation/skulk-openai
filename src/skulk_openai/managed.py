@@ -14,6 +14,7 @@ from typing import Self
 
 import httpx
 from pydantic import Field, JsonValue, TypeAdapter, model_validator
+from skulk_capability_sdk._local_ipc import open_local_connection
 from skulk_capability_sdk.contracts import (
     METADATA_ADMISSION,
     METADATA_ADMISSION_ANNOTATION,
@@ -430,7 +431,11 @@ async def open_application(
         )
         if not root.is_absolute():
             raise ValueError("managed account storage must be an absolute owner path")
-        await asyncio.to_thread(root.mkdir, mode=0o700, parents=True, exist_ok=True)
+        from ._files import create_private_directory
+
+        await asyncio.to_thread(
+            create_private_directory, root, parents=True, exist_ok=True
+        )
         resources.enter_context(application_fence(root))
         transport = mock_transport() if mock else None
         sessions = SessionManager(
@@ -719,7 +724,7 @@ async def _serve(startup: Startup, configuration: Configuration) -> None:
                 async for event in events:
                     yield event
 
-        reader, writer = await asyncio.open_unix_connection(startup.socket)
+        reader, writer = await open_local_connection(startup.socket)
         executions: set[asyncio.Task[None]] = set()
         rejections: set[asyncio.Task[None]] = set()
 

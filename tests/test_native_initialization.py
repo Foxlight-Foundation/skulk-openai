@@ -131,29 +131,37 @@ def test_fresh_identity_cannot_be_renamed_from_configuration(
 
 def test_fresh_setup_refuses_a_symlink_or_unprotected_root(tmp_path: Path) -> None:
     """No contents are created through a foreign path or by weakening permissions."""
+    from tests._permissions import (
+        create_private_directory,
+        expose_permissions,
+        restore_permissions,
+    )
+
     real = tmp_path / "real"
-    real.mkdir(mode=0o700)
+    create_private_directory(real, parents=False, exist_ok=False)
     link = tmp_path / "link"
     link.symlink_to(real, target_is_directory=True)
     with pytest.raises(AuthFailure):
         target(link)
     assert list(real.iterdir()) == []
-    real.chmod(0o777)
+    expose_permissions(real, directory=True)
     try:
         with pytest.raises(AuthFailure):
             target(real)
         assert list(real.iterdir()) == []
     finally:
-        real.chmod(0o700)
+        restore_permissions(real, directory=True)
 
 
 def test_fresh_receipt_requires_protected_permissions(tmp_path: Path) -> None:
     """An exposed receipt is refused without creating or resetting anything."""
+    from tests._permissions import expose_permissions
+
     root = tmp_path / "bound"
     target(root)
     receipt = root / "native-initialization.json"
     before = journal_digest(root)
-    receipt.chmod(0o644)
+    expose_permissions(receipt)
     with pytest.raises(AuthFailure):
         target(root)
     assert journal_digest(root) == before

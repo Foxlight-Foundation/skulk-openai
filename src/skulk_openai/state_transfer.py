@@ -7,13 +7,11 @@ history. A disaster restore creates a new quarantined store instead of rewinding
 an active installation.
 """
 
-import fcntl
 import hashlib
 import json
 import math
 import os
 import sqlite3
-import stat
 import tempfile
 from collections.abc import Generator
 from contextlib import ExitStack, closing, contextmanager
@@ -26,6 +24,14 @@ from pydantic import Field, TypeAdapter
 
 from skulk_inference_reference.contracts import FrozenContract, Identifier
 
+from ._files import (
+    create_private_directory,
+    is_private_path,
+    open_private_create_fd,
+    open_regular_read_fd,
+    sync_directory,
+    try_lock_exclusive_fd,
+)
 from .auth_contracts import AuthFailure
 from .checkpoints import (
     MAX_RECORD_BYTES,
@@ -109,15 +115,12 @@ class NativeAdoption(FrozenContract):
 
 
 def _private_read(path: Path, maximum: int) -> bytes:
-    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        descriptor, value = open_regular_read_fd(path, require_private=True)
+    except ValueError:
+        raise AuthFailure("credentials_unavailable") from None
     with os.fdopen(descriptor, "rb") as source:
-        value = os.fstat(source.fileno())
-        if (
-            not stat.S_ISREG(value.st_mode)
-            or value.st_uid != os.geteuid()
-            or value.st_mode & 0o077
-            or value.st_size > maximum
-        ):
+        if value.st_size > maximum:
             raise AuthFailure("credentials_unavailable")
         data = source.read(maximum + 1)
     if len(data) > maximum:
@@ -126,18 +129,12 @@ def _private_read(path: Path, maximum: int) -> bytes:
 
 
 def _private_write(path: Path, data: bytes) -> None:
-    descriptor = os.open(
-        path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600
-    )
+    descriptor = open_private_create_fd(path, exclusive=True)
     with os.fdopen(descriptor, "wb") as target:
         target.write(data)
         target.flush()
         os.fsync(target.fileno())
-    directory = os.open(path.parent, os.O_RDONLY)
-    try:
-        os.fsync(directory)
-    finally:
-        os.close(directory)
+    sync_directory(path.parent)
 
 
 @contextmanager
@@ -150,17 +147,12 @@ def application_fence(root: Path) -> Generator[None]:
 
 @contextmanager
 def _lock(path: Path) -> Generator[None]:
-    descriptor = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    descriptor = open_private_create_fd(path, exclusive=False)
     try:
-        metadata = os.fstat(descriptor)
-        if (
-            not stat.S_ISREG(metadata.st_mode)
-            or metadata.st_uid != os.geteuid()
-            or metadata.st_mode & 0o077
-        ):
+        if not is_private_path(path, directory=False):
             raise AuthFailure("credentials_unavailable")
         try:
-            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            try_lock_exclusive_fd(descriptor)
         except BlockingIOError:
             raise AuthFailure("credentials_unavailable") from None
         yield
@@ -169,12 +161,7 @@ def _lock(path: Path) -> Generator[None]:
 
 
 def _protected_directory(path: Path) -> None:
-    metadata = path.lstat()
-    if (
-        not stat.S_ISDIR(metadata.st_mode)
-        or metadata.st_uid != os.geteuid()
-        or metadata.st_mode & 0o077
-    ):
+    if not is_private_path(path, directory=True):
         raise AuthFailure("credentials_unavailable")
 
 
@@ -330,15 +317,12 @@ def _verify_windows(
 
 def _file_digest(path: Path) -> str:
     digest = hashlib.sha256()
-    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        descriptor, metadata = open_regular_read_fd(path, require_private=True)
+    except ValueError:
+        raise AuthFailure("credentials_unavailable") from None
     with os.fdopen(descriptor, "rb") as source:
-        metadata = os.fstat(source.fileno())
-        if (
-            not stat.S_ISREG(metadata.st_mode)
-            or metadata.st_uid != os.geteuid()
-            or metadata.st_mode & 0o077
-            or metadata.st_size > _MAX_DATABASE_BYTES
-        ):
+        if metadata.st_size > _MAX_DATABASE_BYTES:
             raise AuthFailure("credentials_unavailable")
         while block := source.read(1024 * 1024):
             digest.update(block)
@@ -353,17 +337,11 @@ def _existing_database(root: Path) -> Path:
         raise AuthFailure("credentials_unavailable")
     path = root / "credentials.sqlite3"
     for candidate in (path, root / "credentials.sqlite3-journal"):
-        try:
-            metadata = candidate.lstat()
-        except FileNotFoundError:
+        if not candidate.exists() and not candidate.is_symlink():
             if candidate == path:
-                raise
+                raise FileNotFoundError(str(candidate))
             continue
-        if (
-            not stat.S_ISREG(metadata.st_mode)
-            or metadata.st_uid != os.geteuid()
-            or metadata.st_mode & 0o077
-        ):
+        if not is_private_path(candidate, directory=False):
             raise AuthFailure("credentials_unavailable")
     return path
 
@@ -440,7 +418,7 @@ def open_existing_state(root: Path) -> CredentialStore:
 
 def snapshot_state(store: CredentialStore, destination: Path) -> StateSnapshot:
     """Back up a stopped store/key coherently without mutating account history."""
-    destination.mkdir(mode=0o700)
+    create_private_directory(destination, parents=False, exist_ok=False)
     _protected_directory(destination)
     with _offline(store) as connection:
         key = _key(store.root)
@@ -581,7 +559,7 @@ def restore_quarantined(backup: Path, destination: Path) -> CredentialStore:
     grants and gateway enrollment. An interrupted restore stays unservable.
     """
     snapshot = verify_snapshot(backup)
-    destination.mkdir(mode=0o700)
+    create_private_directory(destination, parents=False, exist_ok=False)
     _protected_directory(destination)
     pending = destination / "state-transfer.pending"
     _private_write(pending, b"quarantine required")
@@ -674,7 +652,7 @@ def initialize_native_state(
     """
     if not root.is_absolute():
         raise AuthFailure("credentials_unavailable")
-    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    create_private_directory(root, parents=True, exist_ok=True)
     _protected_directory(root)
     # A stable fence can survive a stopped attempt before journal creation.
     # It is never unlinked; every other existing file requires explicit custody.

@@ -1,1 +1,1 @@
-skulk-capability-sdk @ https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/v1.0.1/skulk_capability_sdk-1.0.1-py3-none-any.whl --hash=sha256:df30b89d8fa8588d94b12af03894dcfe3845acd2397b371194481801d9e46c0a
+skulk-capability-sdk @ https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/v1.0.3/skulk_capability_sdk-1.0.3-py3-none-any.whl --hash=sha256:cabec389ebcf90b34e493c05b6c3f71b97008746cbf25549096265ec120a6f3a

@@ -180,15 +180,17 @@ async def test_registration_refusal_never_mints_authority(
 async def test_client_key_cannot_be_overwritten_symlinked_or_rebound(
     tmp_path: Path,
 ) -> None:
+    from tests._permissions import expose_permissions, restore_permissions
+
     key = ContinuationKey.generate()
     path = tmp_path / "key.json"
     write_key(path, key)
     with pytest.raises(FileExistsError):
         write_key(path, ContinuationKey.generate())
-    path.chmod(0o644)
+    expose_permissions(path)
     with pytest.raises(ValueError):
         read_key(path)
-    path.chmod(0o600)
+    restore_permissions(path)
     link = tmp_path / "link"
     link.symlink_to(path)
     with pytest.raises(OSError):

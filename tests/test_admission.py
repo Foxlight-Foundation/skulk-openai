@@ -279,9 +279,15 @@ async def test_discovery_bounds_enabled_choices_after_filtering(
 async def test_exported_caller_key_is_private_and_cannot_overwrite_files(
     tmp_path: Path,
 ) -> None:
+    from tests._permissions import (
+        expose_permissions,
+        is_private_path,
+        restore_permissions,
+    )
+
     capability, credential, catalog, api, clock = await prepared(tmp_path)
     path = write_credential(capability.grants.credentials, credential)
-    assert path.stat().st_mode & 0o777 == 0o600
+    assert is_private_path(path, directory=False)
     loaded = read_credential(path)
     assert loaded == credential
     with pytest.raises(FileExistsError):
@@ -289,10 +295,10 @@ async def test_exported_caller_key_is_private_and_cannot_overwrite_files(
     signed = loaded.sign(invocation(catalog, clock))
     assert (await collect(capability.generate(signed)))[-1].kind == "completed"
     assert len(api.calls) == 2
-    path.chmod(0o644)
+    expose_permissions(path)
     with pytest.raises(ValueError, match="owner-only"):
         read_credential(path)
-    path.chmod(0o600)
+    restore_permissions(path)
     link = path.parent / "linked-key.json"
     link.symlink_to(path)
     with pytest.raises(OSError):

@@ -225,7 +225,9 @@ async def test_backup_tampering_refuses_before_restore(
     elif corruption == "missing_key":
         (backup / "continuation.key").unlink()
     else:
-        (backup / "snapshot.json").chmod(0o644)
+        from tests._permissions import expose_permissions
+
+        expose_permissions(backup / "snapshot.json")
     destination = tmp_path / "restored"
     with pytest.raises(AuthFailure):
         restore_quarantined(backup, destination)

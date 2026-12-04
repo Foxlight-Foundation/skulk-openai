@@ -1,7 +1,7 @@
 package = "skulk_openai"
 package_root = "src/skulk_openai"
 entry = "skulk_openai.native_managed"
-dependencies = ["PyJWT>=2.10,<3", "skulk-capability-sdk==1.0.1", "skulk-capability-kernel==0.7.0"]
+dependencies = ["PyJWT>=2.10,<3", "skulk-capability-sdk==1.0.3", "skulk-capability-kernel==0.7.1"]
 
 [[source_packages]]
 package = "skulk_inference_reference"

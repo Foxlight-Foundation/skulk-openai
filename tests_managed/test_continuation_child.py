@@ -3,7 +3,7 @@
 import asyncio
 import json
 import secrets
-import signal
+import sys
 from pathlib import Path
 
 import httpx
@@ -355,13 +355,19 @@ async def test_killed_child_recovers_uncertainty_without_resubmission(
     proof, raw = signed(
         store, credential, [{"role": "user", "content": "HOLD_SOURCE_FIXTURE"}]
     )
+    if sys.platform == "win32":
+        expected_rc = 1
+    else:
+        import signal
+
+        expected_rc = -signal.SIGKILL
     async with managed_child(
         "mock-openai",
         guarded=True,
         state_directory=store.credentials.root,
         continuation=_CONFIG,
         entrypoint=_FIXTURE,
-        expected_returncode=-signal.SIGKILL,
+        expected_returncode=expected_rc,
     ) as child:
         reader, writer = await open_call(child, proof, raw)
         packet = await asyncio.wait_for(read_packet(reader), 3)

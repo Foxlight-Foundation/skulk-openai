@@ -4,13 +4,13 @@ import argparse
 import json
 import os
 import secrets
-import stat
 import sys
 import time
 from pathlib import Path
 
 from skulk_inference_reference.contracts import GenerationRequest, Requirements
 
+from ._files import open_private_create_fd, open_regular_read_fd
 from .admission import CallerCredential, Invocation
 from .credentials import CredentialStore
 
@@ -30,9 +30,7 @@ def write_credential(store: CredentialStore, credential: CallerCredential) -> Pa
         separators=(",", ":"),
         allow_nan=False,
     ).encode()
-    descriptor = os.open(
-        path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600
-    )
+    descriptor = open_private_create_fd(path, exclusive=True)
     try:
         with os.fdopen(descriptor, "wb") as output:
             output.write(encoded)
@@ -46,15 +44,11 @@ def write_credential(store: CredentialStore, credential: CallerCredential) -> Pa
 
 def read_credential(path: Path) -> CallerCredential:
     """Read a bounded private regular file; never accept links or loose modes."""
-    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        descriptor, _ = open_regular_read_fd(path, require_private=True)
+    except ValueError as error:
+        raise ValueError("caller credential must be owner-only") from error
     with os.fdopen(descriptor, "rb") as source:
-        metadata = os.fstat(source.fileno())
-        if (
-            not stat.S_ISREG(metadata.st_mode)
-            or metadata.st_uid != os.geteuid()
-            or stat.S_IMODE(metadata.st_mode) & 0o077
-        ):
-            raise ValueError("caller credential must be owner-only")
         raw = source.read(16385)
     if len(raw) > 16384:
         raise ValueError("caller credential exceeds size bound")

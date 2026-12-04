@@ -5,7 +5,6 @@ the worker lease. Public client keys never grant authority without owner approva
 Provider windows never enter settings, discovery, replicated state or diagnostics.
 """
 
-import fcntl
 import hashlib
 import json
 import os
@@ -49,6 +48,12 @@ from skulk_inference_reference.continuation_auth import (
 )
 from skulk_inference_reference.contracts import FrozenContract
 
+from ._files import (
+    open_private_create_fd,
+    open_regular_read_fd,
+    sync_directory,
+    try_lock_exclusive_fd,
+)
 from .admission import GrantStore
 from .auth_contracts import AuthFailure
 from .credentials import CredentialStore
@@ -189,11 +194,7 @@ class CheckpointStore:
                 ".continuation-" + secrets.token_hex(16)
             )
             try:
-                descriptor = os.open(
-                    temporary,
-                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-                    0o600,
-                )
+                descriptor = open_private_create_fd(temporary, exclusive=True)
                 with os.fdopen(descriptor, "wb") as target:
                     target.write(AESGCM.generate_key(bit_length=256))
                     target.flush()
@@ -203,15 +204,11 @@ class CheckpointStore:
                 except FileExistsError:
                     pass
                 else:
-                    parent = os.open(self.credentials.root, os.O_RDONLY)
-                    try:
-                        os.fsync(parent)
-                    finally:
-                        os.close(parent)
+                    sync_directory(self.credentials.root)
             finally:
                 temporary.unlink(missing_ok=True)
         self.credentials.check_protected_path(path)
-        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        descriptor, _ = open_regular_read_fd(path, require_private=True)
         with os.fdopen(descriptor, "rb") as source:
             raw = source.read(33)
         if len(raw) != 32:
@@ -639,11 +636,11 @@ class CheckpointStore:
         unlink its stable file, which would let different inodes serve at once.
         """
         path = self.credentials.root / "continuation-worker.lock"
-        descriptor = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        descriptor = open_private_create_fd(path, exclusive=False)
         try:
             self.credentials.check_protected_path(path)
             try:
-                fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                try_lock_exclusive_fd(descriptor)
             except BlockingIOError:
                 raise ContinuationFailure("busy") from None
             worker = CheckpointWorker(self)

@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Literal
 
 import pytest
+from skulk_capability_sdk._local_ipc import start_local_server
 from skulk_capability_sdk.contracts import (
     Health,
     Hello,
@@ -29,6 +30,7 @@ from skulk_capability_sdk.contracts import (
     canonical,
     manifest_digest,
 )
+from skulk_capability_sdk.storage import open_private_create
 from skulk_capability_sdk.streams import StreamEnd, StreamFrame, read_packet
 from skulk_capability_sdk.wire import read_message, write_message
 
@@ -87,13 +89,15 @@ async def managed_child(
     repo = _REPO
     entry = repo / "examples/managed_child.py"
     # A short temporary root avoids Unix socket path limits on both supported OSes.
-    with tempfile.TemporaryDirectory(prefix="skulk-ref-", dir="/tmp") as directory:
+    with tempfile.TemporaryDirectory(
+        prefix="skulk-ref-", dir=None if sys.platform == "win32" else "/tmp"
+    ) as directory:
         root = Path(directory)
-        control = await asyncio.start_unix_server(
+        control = await start_local_server(
             lambda reader, writer: connections.put_nowait((reader, writer)),
             root / "control",
         )
-        stream_server = await asyncio.start_unix_server(
+        stream_server = await start_local_server(
             lambda reader, writer: media.put_nowait((reader, writer)), root / "stream"
         )
         manifest = Manifest(
@@ -143,23 +147,42 @@ async def managed_child(
         process: asyncio.subprocess.Process | None = None
         writer: asyncio.StreamWriter | None = None
         try:
-            with tempfile.TemporaryFile() as record:
-                record.write(canonical(startup))
-                record.seek(0)
-                process = await asyncio.create_subprocess_exec(
-                    sys.executable,
-                    *manifest.arguments,
-                    "--config-fd",
-                    str(record.fileno()),
-                    pass_fds=(record.fileno(),),
-                    stdin=asyncio.subprocess.DEVNULL,
-                    stdout=asyncio.subprocess.DEVNULL,
-                    stderr=asyncio.subprocess.PIPE,
-                    env={
-                        "PATH": os.defpath,
-                        "PYTHONPATH": os.pathsep.join((str(repo / "src"), str(repo))),
-                    },
-                )
+            startup_fd = open_private_create(root / "startup.json", exclusive=True)
+            try:
+                os.write(startup_fd, canonical(startup))
+                os.lseek(startup_fd, 0, os.SEEK_SET)
+                child_env = {
+                    "PATH": os.defpath,
+                    "PYTHONPATH": os.pathsep.join((str(repo / "src"), str(repo))),
+                }
+                if sys.platform == "win32":
+                    for key_name in ("SYSTEMROOT", "USERPROFILE", "TEMP", "TMP"):
+                        if key_name in os.environ:
+                            child_env[key_name] = os.environ[key_name]
+                    process = await asyncio.create_subprocess_exec(
+                        sys.executable,
+                        *manifest.arguments,
+                        "--config-fd",
+                        "0",
+                        stdin=startup_fd,
+                        stdout=asyncio.subprocess.DEVNULL,
+                        stderr=asyncio.subprocess.PIPE,
+                        env=child_env,
+                    )
+                else:
+                    process = await asyncio.create_subprocess_exec(
+                        sys.executable,
+                        *manifest.arguments,
+                        "--config-fd",
+                        str(startup_fd),
+                        pass_fds=(startup_fd,),
+                        stdin=asyncio.subprocess.DEVNULL,
+                        stdout=asyncio.subprocess.DEVNULL,
+                        stderr=asyncio.subprocess.PIPE,
+                        env=child_env,
+                    )
+            finally:
+                os.close(startup_fd)
             reader, writer = await asyncio.wait_for(connections.get(), 3)
             hello = await asyncio.wait_for(read_message(reader), 3)
             assert isinstance(hello, Hello)
