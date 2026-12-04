@@ -66,20 +66,20 @@ if sys.platform == "win32":
 
     _kernel32.GetCurrentProcess.argtypes = []
     _kernel32.GetCurrentProcess.restype = wt.HANDLE
-    _kernel32.OpenProcessToken.argtypes = [
+    _advapi32.OpenProcessToken.argtypes = [
         wt.HANDLE,
         wt.DWORD,
         ctypes.POINTER(wt.HANDLE),
     ]
-    _kernel32.OpenProcessToken.restype = wt.BOOL
-    _kernel32.GetTokenInformation.argtypes = [
+    _advapi32.OpenProcessToken.restype = wt.BOOL
+    _advapi32.GetTokenInformation.argtypes = [
         wt.HANDLE,
         ctypes.c_int,
         wt.LPVOID,
         wt.DWORD,
         ctypes.POINTER(wt.DWORD),
     ]
-    _kernel32.GetTokenInformation.restype = wt.BOOL
+    _advapi32.GetTokenInformation.restype = wt.BOOL
     _kernel32.CreateDirectoryW.argtypes = [
         wt.LPCWSTR,
         ctypes.POINTER(_SecurityAttributes),
@@ -173,7 +173,7 @@ if sys.platform == "win32":
 
     def _align_default_token_owner() -> None:
         token = wt.HANDLE()
-        if not _kernel32.OpenProcessToken(
+        if not _advapi32.OpenProcessToken(
             _kernel32.GetCurrentProcess(),
             _TOKEN_QUERY | _TOKEN_ADJUST_DEFAULT,
             ctypes.byref(token),
@@ -181,13 +181,13 @@ if sys.platform == "win32":
             return
         try:
             needed = wt.DWORD(0)
-            _kernel32.GetTokenInformation(
+            _advapi32.GetTokenInformation(
                 token, _TOKEN_USER, None, 0, ctypes.byref(needed)
             )
             if needed.value == 0:
                 return
             buf = ctypes.create_string_buffer(needed.value)
-            if not _kernel32.GetTokenInformation(
+            if not _advapi32.GetTokenInformation(
                 token, _TOKEN_USER, buf, needed.value, ctypes.byref(needed)
             ):
                 return
@@ -205,17 +205,17 @@ if sys.platform == "win32":
 
     def _current_sid() -> str:
         token = wt.HANDLE()
-        if not _kernel32.OpenProcessToken(
+        if not _advapi32.OpenProcessToken(
             _kernel32.GetCurrentProcess(), _TOKEN_QUERY, ctypes.byref(token)
         ):
             raise ctypes.WinError(ctypes.get_last_error())
         try:
             needed = wt.DWORD(0)
-            _kernel32.GetTokenInformation(
+            _advapi32.GetTokenInformation(
                 token, _TOKEN_USER, None, 0, ctypes.byref(needed)
             )
             buf = ctypes.create_string_buffer(needed.value)
-            if not _kernel32.GetTokenInformation(
+            if not _advapi32.GetTokenInformation(
                 token, _TOKEN_USER, buf, needed.value, ctypes.byref(needed)
             ):
                 raise ctypes.WinError(ctypes.get_last_error())
