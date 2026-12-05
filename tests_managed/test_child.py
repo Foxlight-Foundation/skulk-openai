@@ -16,7 +16,6 @@ from pathlib import Path
 from typing import Literal
 
 import pytest
-from skulk_capability_sdk._local_ipc import start_local_server
 from skulk_capability_sdk.contracts import (
     Health,
     Hello,
@@ -30,6 +29,7 @@ from skulk_capability_sdk.contracts import (
     canonical,
     manifest_digest,
 )
+from skulk_capability_sdk.ipc import start_local_server
 from skulk_capability_sdk.storage import open_private_create
 from skulk_capability_sdk.streams import StreamEnd, StreamFrame, read_packet
 from skulk_capability_sdk.wire import read_message, write_message

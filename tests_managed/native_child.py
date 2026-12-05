@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Protocol, cast
 
 from pydantic import JsonValue, TypeAdapter
-from skulk_capability_sdk._local_ipc import start_local_server
+from skulk_capability_sdk.ipc import start_local_server
 from skulk_capability_sdk.storage import open_private_create
 
 from skulk_openai.credentials import CredentialStore

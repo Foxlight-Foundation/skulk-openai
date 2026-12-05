@@ -14,7 +14,6 @@ from contextlib import aclosing
 from typing import Literal
 
 from pydantic import Field, JsonValue, TypeAdapter
-from skulk_capability_sdk._local_ipc import open_local_connection
 from skulk_capability_sdk.contracts import (
     Descriptor,
     Health,
@@ -26,6 +25,7 @@ from skulk_capability_sdk.contracts import (
     StreamInvoke,
     manifest_digest,
 )
+from skulk_capability_sdk.ipc import open_local_connection
 from skulk_capability_sdk.storage import read_startup
 from skulk_capability_sdk.streams import StreamError, StreamFrame, execute_stream
 from skulk_capability_sdk.wire import ProtocolError, read_message, write_message

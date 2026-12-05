@@ -14,7 +14,6 @@ from typing import Self
 
 import httpx
 from pydantic import Field, JsonValue, TypeAdapter, model_validator
-from skulk_capability_sdk._local_ipc import open_local_connection
 from skulk_capability_sdk.contracts import (
     METADATA_ADMISSION,
     METADATA_ADMISSION_ANNOTATION,
@@ -31,6 +30,7 @@ from skulk_capability_sdk.contracts import (
     SurfaceReport,
     manifest_digest,
 )
+from skulk_capability_sdk.ipc import open_local_connection
 from skulk_capability_sdk.storage import read_startup
 from skulk_capability_sdk.streams import (
     InlineMedia,

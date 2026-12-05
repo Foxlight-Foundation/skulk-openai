@@ -9,7 +9,6 @@ from pathlib import Path
 import httpx
 import pytest
 from pydantic import JsonValue, TypeAdapter
-from skulk_capability_sdk._local_ipc import start_local_server
 from skulk_capability_sdk.contracts import (
     Health,
     Invoke,
@@ -17,6 +16,7 @@ from skulk_capability_sdk.contracts import (
     StreamHello,
     StreamInvoke,
 )
+from skulk_capability_sdk.ipc import start_local_server
 from skulk_capability_sdk.streams import StreamEnd, StreamFrame, read_packet
 from skulk_capability_sdk.wire import read_message, write_message
 
