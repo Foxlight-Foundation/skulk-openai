@@ -20,6 +20,7 @@ from skulk_openai.checkpoints import CheckpointStore
 from skulk_openai.continuation_client import read_key, write_key
 from skulk_openai.management import ManagementServer
 from skulk_openai.settings import IntegrationSettings, account_binding
+from tests._permissions import is_private_path
 from tests.test_admission import prepared
 from tests.test_management import browser
 from tests.test_sessions import Clock
@@ -30,6 +31,11 @@ _REPO = Path(__file__).resolve().parents[1]
 
 async def cli(*arguments: str, stdin: bytes = b"") -> tuple[int, bytes, bytes]:
     """Run the account-free command with an environment containing no credentials."""
+    env = {"PATH": os.defpath, "PYTHONPATH": str(_REPO / "src")}
+    if sys.platform == "win32":
+        for key in ("SYSTEMROOT", "USERPROFILE", "TEMP", "TMP"):
+            if key in os.environ:
+                env[key] = os.environ[key]
     process = await asyncio.create_subprocess_exec(
         sys.executable,
         "-m",
@@ -38,7 +44,7 @@ async def cli(*arguments: str, stdin: bytes = b"") -> tuple[int, bytes, bytes]:
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
-        env={"PATH": os.defpath, "PYTHONPATH": str(_REPO / "src")},
+        env=env,
     )
     stdout, stderr = await asyncio.wait_for(process.communicate(stdin), 5)
     assert process.returncode is not None
@@ -82,7 +88,7 @@ async def test_owner_approves_public_key_and_client_cli_signs_exact_bytes(
     key = read_key(key_file)
     public = _OBJECT.validate_json(stdout)
     assert public == {"public_key": key.public_key}
-    assert key_file.stat().st_mode & 0o077 == 0
+    assert is_private_path(key_file, directory=False)
     async with browser(ManagementServer(capability, checkpoints=store)) as client:
         response = await client.post(
             "/api/clients/register",
@@ -180,15 +186,17 @@ async def test_registration_refusal_never_mints_authority(
 async def test_client_key_cannot_be_overwritten_symlinked_or_rebound(
     tmp_path: Path,
 ) -> None:
+    from tests._permissions import expose_permissions, restore_permissions
+
     key = ContinuationKey.generate()
     path = tmp_path / "key.json"
     write_key(path, key)
     with pytest.raises(FileExistsError):
         write_key(path, ContinuationKey.generate())
-    path.chmod(0o644)
+    expose_permissions(path)
     with pytest.raises(ValueError):
         read_key(path)
-    path.chmod(0o600)
+    restore_permissions(path)
     link = tmp_path / "link"
     link.symlink_to(path)
     with pytest.raises(OSError):

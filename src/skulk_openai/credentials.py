@@ -5,12 +5,10 @@ host and its user account remain trusted. No private SDK owner imports are used.
 """
 
 import asyncio
-import fcntl
 import hashlib
 import json
 import os
 import sqlite3
-import stat
 import time
 import uuid
 from collections.abc import AsyncGenerator, Generator
@@ -18,6 +16,12 @@ from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import final
 
+from ._files import (
+    create_private_directory,
+    is_private_path,
+    open_private_create_fd,
+    try_lock_exclusive_fd,
+)
 from .auth_contracts import AuthFailure, Registration, TokenSet
 
 
@@ -32,12 +36,12 @@ class CredentialStore:
 
     def __init__(self, root: Path) -> None:
         """Create protected storage; refuse symlinks, foreign owners or loose modes."""
-        root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        create_private_directory(root, parents=True, exist_ok=True)
         self._check(root, directory=True)
         self.root = root
         self.path = root / "credentials.sqlite3"
         try:
-            descriptor = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            descriptor = open_private_create_fd(self.path, exclusive=True)
         except FileExistsError:
             self._check(self.path)
         else:
@@ -70,15 +74,7 @@ class CredentialStore:
             # A partially restored journal must never become live authority.
             # Recovery releases this guard only after quarantine commits.
             raise AuthFailure("credentials_unavailable")
-        value = path.lstat()
-        correct_type = (
-            stat.S_ISDIR(value.st_mode) if directory else stat.S_ISREG(value.st_mode)
-        )
-        if (
-            not correct_type
-            or value.st_uid != os.geteuid()
-            or stat.S_IMODE(value.st_mode) & 0o077
-        ):
+        if not is_private_path(path, directory=directory):
             raise AuthFailure("credentials_unavailable")
 
     @contextmanager
@@ -340,17 +336,15 @@ class CredentialStore:
             c not in "0123456789abcdef" for c in registration_id
         ):
             raise AuthFailure("credentials_unavailable")
-        descriptor = os.open(
-            self.root / f"{registration_id}.lock",
-            os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW,
-            0o600,
+        descriptor = open_private_create_fd(
+            self.root / f"{registration_id}.lock", exclusive=False
         )
         deadline = time.monotonic() + 12
         try:
             self._check(self.root / f"{registration_id}.lock")
             while True:
                 try:
-                    fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    try_lock_exclusive_fd(descriptor)
                     break
                 except BlockingIOError:
                     if time.monotonic() >= deadline:

@@ -3,6 +3,7 @@
 import asyncio
 import json
 import secrets
+import sys
 from pathlib import Path
 
 import httpx
@@ -15,6 +16,7 @@ from skulk_capability_sdk.contracts import (
     StreamHello,
     StreamInvoke,
 )
+from skulk_capability_sdk.ipc import start_local_server
 from skulk_capability_sdk.streams import StreamEnd, StreamFrame, read_packet
 from skulk_capability_sdk.wire import read_message, write_message
 
@@ -443,9 +445,11 @@ async def test_overload_media_failure_preserves_active_calls_and_primary_health(
     connections: asyncio.Queue[tuple[asyncio.StreamReader, asyncio.StreamWriter]] = (
         asyncio.Queue()
     )
-    with tempfile.TemporaryDirectory(prefix="skulk-overload-", dir="/tmp") as directory:
+    with tempfile.TemporaryDirectory(
+        prefix="skulk-overload-", dir=None if sys.platform == "win32" else "/tmp"
+    ) as directory:
         socket = Path(directory) / "control"
-        server = await asyncio.start_unix_server(
+        server = await start_local_server(
             lambda reader, writer: connections.put_nowait((reader, writer)), socket
         )
         manifest = build_manifest(
@@ -460,7 +464,7 @@ async def test_overload_media_failure_preserves_active_calls_and_primary_health(
             node_id="reference.openai.mock",
             manifest=manifest,
             configuration={
-                "state_directory": str(tmp_path),
+                "state_directory": str(tmp_path / "overload-state"),
                 "inference_enabled": False,
             },
         )

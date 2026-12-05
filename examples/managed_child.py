@@ -25,6 +25,7 @@ from skulk_capability_sdk.contracts import (
     StreamInvoke,
     manifest_digest,
 )
+from skulk_capability_sdk.ipc import open_local_connection
 from skulk_capability_sdk.storage import read_startup
 from skulk_capability_sdk.streams import StreamError, StreamFrame, execute_stream
 from skulk_capability_sdk.wire import ProtocolError, read_message, write_message
@@ -118,7 +119,7 @@ async def serve(startup: Startup) -> None:
     configuration = Configuration.model_validate(startup.configuration or {})
     if startup.manifest.descriptors != descriptors(configuration.profile):
         raise ValueError("manifest does not match this synthetic profile")
-    reader, writer = await asyncio.open_unix_connection(startup.socket)
+    reader, writer = await open_local_connection(startup.socket)
     execution: asyncio.Task[None] | None = None
     offer = advertised_offer(configuration)
     authority = Authority.model_validate(
@@ -282,6 +283,7 @@ async def serve(startup: Startup) -> None:
     finally:
         writer.close()
         await writer.wait_closed()
+        await asyncio.sleep(0)
 
 
 def main() -> None:

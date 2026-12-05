@@ -15,6 +15,8 @@ from pathlib import Path
 from typing import Protocol, cast
 
 from pydantic import JsonValue, TypeAdapter
+from skulk_capability_sdk.ipc import start_local_server
+from skulk_capability_sdk.storage import open_private_create
 
 from skulk_openai.credentials import CredentialStore
 from skulk_openai.managed import ContinuationConfiguration
@@ -223,10 +225,12 @@ async def native_child(
                 snapshot_state_digest=snapshot.state_digest,
             ),
         )
-    with tempfile.TemporaryDirectory(prefix="native-oai-", dir="/tmp") as directory:
+    with tempfile.TemporaryDirectory(
+        prefix="native-oai-", dir=None if sys.platform == "win32" else "/tmp"
+    ) as directory:
         root = Path(directory)
-        control = await asyncio.start_unix_server(accept, root / "control")
-        streams = await asyncio.start_unix_server(accept_media, root / "stream")
+        control = await start_local_server(accept, root / "control")
+        streams = await start_local_server(accept_media, root / "stream")
         manifest = build_native_manifest(
             executable=Path(sys.executable).name,
             executable_sha256=_EXECUTABLE_SHA256,
@@ -267,28 +271,53 @@ async def native_child(
             value["configuration"] = configuration
         startup = NATIVE.ManagedV2Contract.from_json("Startup", json.dumps(value))
         child: NativeChild | None = None
-        with tempfile.TemporaryFile() as record:
-            record.write(startup.canonical())
-            record.seek(0)
-            process = await asyncio.create_subprocess_exec(
-                sys.executable,
-                *(
-                    ("-m", "skulk_openai.native_managed")
-                    if entrypoint is None
-                    else (str(entrypoint),)
-                ),
-                "--mock",
-                "--config-fd",
-                str(record.fileno()),
-                pass_fds=(record.fileno(),),
-                stdin=asyncio.subprocess.DEVNULL,
-                stdout=asyncio.subprocess.DEVNULL,
-                stderr=asyncio.subprocess.PIPE,
-                env={
-                    "PATH": os.defpath,
-                    "PYTHONPATH": os.pathsep.join((str(_ROOT / "src"), str(_ROOT))),
-                },
-            )
+        startup_fd = open_private_create(root / "startup.json", exclusive=True)
+        try:
+            raw_startup = startup.canonical()
+            os.write(startup_fd, raw_startup)
+            os.lseek(startup_fd, 0, os.SEEK_SET)
+            child_env = {
+                "PATH": os.defpath,
+                "PYTHONPATH": os.pathsep.join((str(_ROOT / "src"), str(_ROOT))),
+            }
+            if sys.platform == "win32":
+                for key_name in ("SYSTEMROOT", "USERPROFILE", "TEMP", "TMP"):
+                    if key_name in os.environ:
+                        child_env[key_name] = os.environ[key_name]
+                process = await asyncio.create_subprocess_exec(
+                    sys.executable,
+                    *(
+                        ("-m", "skulk_openai.native_managed")
+                        if entrypoint is None
+                        else (str(entrypoint),)
+                    ),
+                    "--mock",
+                    "--config-fd",
+                    "0",
+                    stdin=startup_fd,
+                    stdout=asyncio.subprocess.DEVNULL,
+                    stderr=asyncio.subprocess.PIPE,
+                    env=child_env,
+                )
+            else:
+                process = await asyncio.create_subprocess_exec(
+                    sys.executable,
+                    *(
+                        ("-m", "skulk_openai.native_managed")
+                        if entrypoint is None
+                        else (str(entrypoint),)
+                    ),
+                    "--mock",
+                    "--config-fd",
+                    str(startup_fd),
+                    pass_fds=(startup_fd,),
+                    stdin=asyncio.subprocess.DEVNULL,
+                    stdout=asyncio.subprocess.DEVNULL,
+                    stderr=asyncio.subprocess.PIPE,
+                    env=child_env,
+                )
+        finally:
+            os.close(startup_fd)
         try:
             reader, writer = await asyncio.wait_for(connected.get(), 5)
             startup.admit_hello((await header(reader)).decode())

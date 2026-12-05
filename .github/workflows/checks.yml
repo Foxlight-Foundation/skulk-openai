@@ -5,26 +5,32 @@ on:
     branches: [initiative/openai-provider]
 permissions:
   contents: read
+env:
+  PYTHONUTF8: "1"
 jobs:
   core:
     name: Core reference (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
     steps:
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         with:
           version: "0.12.23"
           python-version: "3.13"
-      - run: uv sync --frozen
+      - run: uv sync --frozen --managed-python
       - run: uv run basedpyright
       - run: uv run ruff check
       - run: uv run ruff format --check
-      - run: uv run pytest
+      - run: uv run pytest --basetemp="$RUNNER_TEMP/oai-core"
       - run: node --test tests_web/*.test.cjs
       - run: uv run skulk-openai-demo
       - run: uv build
@@ -34,58 +40,79 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
     steps:
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         with:
           version: "0.12.23"
           python-version: "3.13"
-      - run: uv sync --frozen --group managed --group native-runtime
+      - run: uv sync --frozen --managed-python --group managed --group native-runtime
       - run: uv run --no-sync basedpyright --project pyrightconfig.managed.json
-      - run: uv run --no-sync pytest tests_managed
+      - run: uv run --no-sync pytest --basetemp="$RUNNER_TEMP/oai-managed-1" tests_managed
       - name: Check the public author SDK against the same process suite
         run: |
           set -euo pipefail
-          uv pip install --python .venv/bin/python --no-deps --require-hashes -r authoring/sdk-only.txt
+          venv_py=".venv/bin/python"
+          [ -f ".venv/Scripts/python.exe" ] && venv_py=".venv/Scripts/python.exe"
+          uv pip install --python "$venv_py" --no-deps --require-hashes -r authoring/sdk-only.txt
           uv run --no-sync basedpyright --project pyrightconfig.managed.json
-          uv run --no-sync pytest tests_managed
+          uv run --no-sync pytest --basetemp="$RUNNER_TEMP/oai-managed-2" tests_managed
   author:
     name: Public author build (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
     steps:
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         with:
           version: "0.12.23"
           python-version: "3.13"
-      - run: uv venv .author-venv --python 3.13
-      - run: 'uv pip install --python .author-venv/bin/python --require-hashes --only-binary :all: -r authoring/requirements.txt'
+      - run: uv venv --managed-python .author-venv --python 3.13
+      - name: Install locked author tools
+        run: |
+          set -euo pipefail
+          author_bin=".author-venv/bin"
+          author_py="$author_bin/python"
+          if [ -d ".author-venv/Scripts" ]; then
+            author_bin=".author-venv/Scripts"
+            author_py="$author_bin/python.exe"
+          fi
+          echo "AUTHOR_BIN=$author_bin" >> "$GITHUB_ENV"
+          echo "AUTHOR_PY=$author_py" >> "$GITHUB_ENV"
+          uv pip install --python "$author_py" --require-hashes --only-binary :all: -r authoring/requirements.txt
       - name: Build the isolated mock reference with public tools only
         run: |
           set -euo pipefail
-          PYTHONPATH=src .author-venv/bin/python - <<'PY'
+          PYTHONPATH=src "$AUTHOR_PY" - <<'PY'
           from pathlib import Path
           from skulk_openai.managed import build_manifest, validate_manifest
           manifest = build_manifest(executable="bundle.pyz", executable_sha256="0" * 64, mock=True)
           validate_manifest(manifest)
           Path("manifest.json").write_text(manifest.model_dump_json())
           PY
-          .author-venv/bin/skulk-cap build --project . --output "$RUNNER_TEMP/openai-mock-build"
+          "$AUTHOR_BIN/skulk-cap" build --project . --output "$RUNNER_TEMP/openai-mock-build"
       - name: Build the native SDK1 candidate without private owner imports
         env:
           NATIVE_PROJECT: ${{ runner.temp }}/openai-native-project
           NATIVE_OUTPUT: ${{ runner.temp }}/openai-native-build
         run: |
           set -euo pipefail
-          PYTHONPATH=src .author-venv/bin/python - <<'PY'
+          PYTHONPATH=src "$AUTHOR_PY" - <<'PY'
           import importlib.util, json, os, shutil
           from pathlib import Path
           from skulk_openai.native_contracts import build_native_manifest
@@ -99,7 +126,7 @@ jobs:
           manifest = build_native_manifest(executable='bundle.pyz', executable_sha256='0'*64, mock=True)
           (root / 'manifest.json').write_text(json.dumps(manifest))
           PY
-          .author-venv/bin/skulk-cap build --native --project "$NATIVE_PROJECT" --output "$NATIVE_OUTPUT"
+          "$AUTHOR_BIN/skulk-cap" build --native --project "$NATIVE_PROJECT" --output "$NATIVE_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: sdk1-native-author-${{ matrix.os }}

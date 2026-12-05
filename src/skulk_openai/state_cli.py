@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 from typing import Literal, final
 
+from ._files import create_private_directory
 from .auth_contracts import AuthFailure
 from .credentials import CredentialStore
 from .state_transfer import (
@@ -70,7 +71,7 @@ def main() -> None:
     try:
         if arguments.operation == "initialize":
             root = _path(arguments.state_root)
-            root.mkdir(mode=0o700)
+            create_private_directory(root, parents=False, exist_ok=False)
             CredentialStore(root)
         elif arguments.operation == "snapshot":
             snapshot_state(

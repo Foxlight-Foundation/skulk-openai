@@ -215,8 +215,10 @@ async def test_connection_survives_restart_with_stable_host_identity(
     restarted = SessionManager(CredentialStore(tmp_path / "provider"), manager.client)
     assert restarted.store.host_id() == host
     assert (await restarted.status()).registration_id == status.registration_id
-    assert (manager.store.path.stat().st_mode & 0o777) == 0o600
-    assert (manager.store.root.stat().st_mode & 0o777) == 0o700
+    from tests._permissions import is_private_path
+
+    assert is_private_path(manager.store.path, directory=False)
+    assert is_private_path(manager.store.root, directory=True)
     assert "synthetic-access" not in repr(manager.store.load())
     assert "synthetic-refresh" not in repr(manager.store.load())
 
@@ -425,8 +427,11 @@ async def test_callback_cannot_change_host_scheme_or_path(
 
 
 def test_loose_permissions_and_symlink_are_refused(tmp_path: Path) -> None:
+    from tests._permissions import create_private_directory, expose_permissions
+
     root = tmp_path / "provider"
-    root.mkdir(mode=0o755)
+    create_private_directory(root, parents=False, exist_ok=False)
+    expose_permissions(root, directory=True)
     with pytest.raises(AuthFailure, match="credentials_unavailable"):
         CredentialStore(root)
     link = tmp_path / "link"

@@ -49,14 +49,17 @@ def test_explicit_empty_store_snapshot_and_quarantined_restore(tmp_path: Path) -
 def test_snapshot_refuses_without_initializing_source(
     tmp_path: Path, foreign: bool
 ) -> None:
+    from tests._permissions import create_private_directory
+
     root, backup = tmp_path / "state", tmp_path / "backup"
-    root.mkdir(mode=0o700)
+    create_private_directory(root, parents=False, exist_ok=False)
     database = root / "credentials.sqlite3"
     if foreign:
         with sqlite3.connect(database) as connection:
             connection.execute("CREATE TABLE unrelated(secret TEXT)")
             connection.execute("INSERT INTO unrelated VALUES ('synthetic-private')")
-        database.chmod(0o600)
+        if sys.platform != "win32":
+            database.chmod(0o600)
     before = database.read_bytes() if foreign else None
     result = command("snapshot", "--state-root", root, "--output", backup)
     assert result.returncode == 1

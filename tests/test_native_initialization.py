@@ -3,10 +3,16 @@
 import hashlib
 import os
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
 
+from skulk_openai._files import (
+    create_private_directory,
+    is_private_path,
+    open_private_create_fd,
+)
 from skulk_openai.auth_contracts import AuthFailure
 from skulk_openai.credentials import CredentialStore
 from skulk_openai.state_transfer import (
@@ -58,8 +64,8 @@ def test_fresh_setup_creates_only_disconnected_state_and_survives_restart(
     assert not (root / "native-adoption.json").exists()
     assert not (root / "state-transfer.pending").exists()
     assert not (root / "continuation.key").exists()
-    with sqlite3.connect(
-        (root / "credentials.sqlite3").as_uri() + "?mode=ro", uri=True
+    with closing(
+        sqlite3.connect((root / "credentials.sqlite3").as_uri() + "?mode=ro", uri=True)
     ) as connection:
         assert connection.execute("SELECT COUNT(*) FROM accounts").fetchone() == (0,)
         assert connection.execute(
@@ -77,8 +83,8 @@ def test_fresh_setup_creates_only_disconnected_state_and_survives_restart(
     assert target(root) == "native-new-child"
     assert journal_digest(root) == before
     assert (root / "native-initialization.json").read_bytes() == record
-    assert not root.stat().st_mode & 0o077
-    assert not (root / "credentials.sqlite3").stat().st_mode & 0o077
+    assert is_private_path(root, directory=True)
+    assert is_private_path(root / "credentials.sqlite3", directory=False)
 
 
 @pytest.mark.parametrize("existing_fence", [False, True])
@@ -87,11 +93,11 @@ def test_empty_private_directory_and_stable_fence_can_be_initialized(
 ) -> None:
     """Selecting an empty folder works without replacing an existing lock inode."""
     root = tmp_path / "empty"
-    root.mkdir(mode=0o700)
+    create_private_directory(root)
     fence = root / "application-worker.lock"
     inode: int | None = None
     if existing_fence:
-        fence.touch(mode=0o600)
+        os.close(open_private_create_fd(fence, exclusive=True))
         inode = fence.stat().st_ino
     assert target(root) == "native-new-child"
     assert inode in (None, fence.stat().st_ino)
@@ -103,7 +109,7 @@ def test_fresh_setup_never_repurposes_existing_state(
 ) -> None:
     """Even an empty existing journal must be explicitly adopted, never reset."""
     root = tmp_path / "existing"
-    root.mkdir(mode=0o700)
+    create_private_directory(root)
     if existing == "journal":
         CredentialStore(root)
     else:
@@ -131,29 +137,37 @@ def test_fresh_identity_cannot_be_renamed_from_configuration(
 
 def test_fresh_setup_refuses_a_symlink_or_unprotected_root(tmp_path: Path) -> None:
     """No contents are created through a foreign path or by weakening permissions."""
+    from tests._permissions import (
+        create_private_directory,
+        expose_permissions,
+        restore_permissions,
+    )
+
     real = tmp_path / "real"
-    real.mkdir(mode=0o700)
+    create_private_directory(real, parents=False, exist_ok=False)
     link = tmp_path / "link"
     link.symlink_to(real, target_is_directory=True)
     with pytest.raises(AuthFailure):
         target(link)
     assert list(real.iterdir()) == []
-    real.chmod(0o777)
+    expose_permissions(real, directory=True)
     try:
         with pytest.raises(AuthFailure):
             target(real)
         assert list(real.iterdir()) == []
     finally:
-        real.chmod(0o700)
+        restore_permissions(real, directory=True)
 
 
 def test_fresh_receipt_requires_protected_permissions(tmp_path: Path) -> None:
     """An exposed receipt is refused without creating or resetting anything."""
+    from tests._permissions import expose_permissions
+
     root = tmp_path / "bound"
     target(root)
     receipt = root / "native-initialization.json"
     before = journal_digest(root)
-    receipt.chmod(0o644)
+    expose_permissions(receipt)
     with pytest.raises(AuthFailure):
         target(root)
     assert journal_digest(root) == before

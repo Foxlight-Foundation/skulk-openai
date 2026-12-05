@@ -4,7 +4,6 @@ import argparse
 import json
 import os
 import secrets
-import stat
 import sys
 import time
 from pathlib import Path
@@ -17,13 +16,13 @@ from skulk_inference_reference.continuation_auth import (
 )
 from skulk_inference_reference.input_body import MAX_BODY_BYTES, InputBody
 
+from ._files import open_private_create_fd, open_regular_read_fd
+
 
 def write_key(path: Path, key: ContinuationKey) -> None:
     """Write caller-only private material once, refusing replacement and links."""
     raw = json.dumps({"private_key": key.private_key.get_secret_value()}).encode()
-    descriptor = os.open(
-        path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600
-    )
+    descriptor = open_private_create_fd(path, exclusive=True)
     try:
         with os.fdopen(descriptor, "wb") as output:
             output.write(raw)
@@ -35,17 +34,11 @@ def write_key(path: Path, key: ContinuationKey) -> None:
 
 
 def _read(path: Path, *, private: bool) -> bytes:
-    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        descriptor, _ = open_regular_read_fd(path, require_private=private)
+    except ValueError as error:
+        raise ValueError("invalid client record permissions or type") from error
     with os.fdopen(descriptor, "rb") as source:
-        metadata = os.fstat(source.fileno())
-        if not stat.S_ISREG(metadata.st_mode) or (
-            private
-            and (
-                metadata.st_uid != os.geteuid()
-                or stat.S_IMODE(metadata.st_mode) & 0o077
-            )
-        ):
-            raise ValueError("invalid client record permissions or type")
         raw = source.read(65537)
     if len(raw) > 65536:
         raise ValueError("client record exceeds bound")
