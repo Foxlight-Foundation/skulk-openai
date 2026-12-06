@@ -547,17 +547,17 @@ secretstorage==3.5.0 ; sys_platform == 'linux' \
     --hash=sha256:0ce65888c0725fcb2c5bc0fdb8e5438eece02c523557ea40ce0703c266248137 \
     --hash=sha256:f04b8e4689cbce351744d5537bf6b1329c6fc68f91fa666f60a380edddcd11be
     # via keyring
-skulk-capability-kernel @ https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.1/skulk_capability_kernel-0.7.1-cp313-abi3-macosx_11_0_arm64.whl ; platform_machine == 'arm64' and sys_platform == 'darwin' \
-    --hash=sha256:269496e9d93e680c43cdd32a9f2c9718e346b307e536ca21c6d4fdf46fc55a10
+skulk-capability-kernel @ https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.2/skulk_capability_kernel-0.7.2-cp313-abi3-macosx_11_0_arm64.whl ; platform_machine == 'arm64' and sys_platform == 'darwin' \
+    --hash=sha256:4f64b854bf120931ca94a68eedd2e9b2313253206ec48427853760a16f3fd168
     # via -r authoring/requirements.in
-skulk-capability-kernel @ https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.1/skulk_capability_kernel-0.7.1-cp313-abi3-manylinux_2_34_aarch64.whl ; platform_machine == 'aarch64' and sys_platform == 'linux' \
-    --hash=sha256:c9d0146b556291faf8d733f0ed11c986d5f634f1a1ffd293a52c0b275432e072
+skulk-capability-kernel @ https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.2/skulk_capability_kernel-0.7.2-cp313-abi3-manylinux_2_34_aarch64.whl ; platform_machine == 'aarch64' and sys_platform == 'linux' \
+    --hash=sha256:0b45372bb85c9ca775e74883c0d00ca2c180b0ba7ef933c890f135c1e44bfcca
     # via -r authoring/requirements.in
-skulk-capability-kernel @ https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.1/skulk_capability_kernel-0.7.1-cp313-abi3-manylinux_2_34_x86_64.whl ; platform_machine == 'x86_64' and sys_platform == 'linux' \
-    --hash=sha256:a0938e2ea9a9df3b3b8275a9dc2dd9fc5b7009b3ec7275c00ddc5a801a0b07a3
+skulk-capability-kernel @ https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.2/skulk_capability_kernel-0.7.2-cp313-abi3-manylinux_2_34_x86_64.whl ; platform_machine == 'x86_64' and sys_platform == 'linux' \
+    --hash=sha256:2da2917aea3ba7f13ca0ad0dc7a29f89e24b638a46e63c4b13a0c46e24187b17
     # via -r authoring/requirements.in
-skulk-capability-kernel @ https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.1/skulk_capability_kernel-0.7.1-cp313-abi3-win_amd64.whl ; platform_machine == 'AMD64' and sys_platform == 'win32' \
-    --hash=sha256:04b9b5ed04a8e2dc1f0231a06e8710c4d1b1e037a698f1480cd9547a4141cacd
+skulk-capability-kernel @ https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/native-v0.7.2/skulk_capability_kernel-0.7.2-cp313-abi3-win_amd64.whl ; platform_machine == 'AMD64' and sys_platform == 'win32' \
+    --hash=sha256:ea364aaab9507a08697f9979b22cc9766b819b37f5c675167f44e609adeb2673
     # via -r authoring/requirements.in
 skulk-capability-sdk @ https://github.com/Foxlight-Foundation/skulk-capability-sdk/releases/download/v1.0.4/skulk_capability_sdk-1.0.4-py3-none-any.whl \
     --hash=sha256:3434562d4b51720ef7715e8e1c75867db92a21cac27f3d2d666676b92868a800
