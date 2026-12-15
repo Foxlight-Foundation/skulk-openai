@@ -3,6 +3,13 @@ title: Release notes
 sidebar_position: 11
 ---
 
+## 0.7.2
+
+- Requires Skulk 2.5.0 or later, the first stable Skulk release with the SDK1
+  capability host.
+- Adds Windows x86_64 packages alongside macOS ARM64 and glibc Linux x86_64/ARM64.
+- Uses public SDK 1.0.4 and kernel 0.7.2 with the separately installed owner 0.18.3.
+
 ## SDK1 preview 0.7.1
 
 - Uses public SDK 1.0.1 and kernel 0.7.0 with the separately installed owner 0.18.1.
