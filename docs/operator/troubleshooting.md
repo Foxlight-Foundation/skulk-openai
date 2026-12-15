@@ -7,7 +7,7 @@ Start at the step that failed. **Connected**, **model enabled**, **gateway appro
 
 | What you see | What to check |
 | --- | --- |
-| No compatible Integrator release | Check platform and the exact host cohort in [Compatibility](compatibility.md). Stable Skulk is not yet the native preview host. |
+| No compatible Integrator release | Check platform and the exact host cohort in [Compatibility](compatibility.md). The SDK1 releases need Skulk 2.5.0 or later. |
 | Sign-in finished but plan access is unavailable | Complete the provider's plan-consent flow; use Reconnect when requested. Identity sign-in alone does not grant model usage. |
 | Old “continue” message remains | Return to Connection and allow the page to refresh. Reload a stale page; use the current Open management action from Plugins Browse or the topology after a service restart. |
 | Diagnostics is blocked | Check Pause requests is off, an enabled default model is saved, and Usage policy is Follow ChatGPT app settings. |

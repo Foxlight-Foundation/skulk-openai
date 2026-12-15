@@ -5,13 +5,23 @@ sidebar_position: 10
 
 ## Release and host requirements
 
-This manual describes the signed native **Integrator 0.6.3 preview**. Packages are published for macOS ARM64 and glibc Linux x86_64/ARM64. The Linux native runtime requires glibc 2.34 or newer.
+The current Store release is **Integrator 0.7.2**. It requires **Skulk 2.5.0 or
+later** in the 2.x series (the signed listing declares `>=2.0.3,<3`; 2.5.0 is the
+first stable Skulk release in that range). Packages are published for macOS
+ARM64, glibc Linux x86_64/ARM64 and Windows x86_64. It uses public **SDK 1.0.4**,
+compiled **kernel 0.7.2** and the separately installed **owner 0.18.3** as one
+coordinated set. The qualification results below were recorded for 0.7.1 and
+0.6.3 and were not repeated as a full 0.7.2 matrix.
+
+## Original native preview 0.6.3
+
+The original native preview is **Integrator 0.6.3**. Packages are published for macOS ARM64 and glibc Linux x86_64/ARM64. The Linux native runtime requires glibc 2.34 or newer.
 
 The compatible experimental Core source is `b203d3aea1750757046c50adce359511cab59691`, retained on the native owner/Core initiative. Use that exact preview cohort; this manual does not establish compatibility with stable Skulk. A `2.0.3` version string alone does not establish compatibility.
 
 The issued native runtime uses owner `0.18.0rc3`, runtime SDK `0.5.10rc1` and kernel `0.7.0rc4`. Use the compatible signed closure; do not assemble an arbitrary mix of similarly numbered wheels. The public author SDK/tools release is a separate developer input.
 
-Until a normal Skulk release includes the required host, follow the preview's [published runtime and host requirements](https://developers.foxlight.ai/build/sdk/native-preview/). Do not replace a working stable installation solely because an Integrator package is visible in the Store.
+For the 0.6.3 preview's runtime and host requirements, see its [published requirements](https://developers.foxlight.ai/build/sdk/native-preview/).
 
 ## SDK1 preview 0.7.1
 
@@ -24,8 +34,7 @@ Store upload are separate release steps.
 Its qualified Core source is `1574a38dce323d6a5ca4a79c9bbc0ad7eb9fbf25`, accepted
 through [Core1446](https://github.com/Foxlight-Foundation/Skulk/pull/1446) on the
 SDK1 initiative. A subsequent Windows-manual-only merge does not change those
-runtime bytes. Skulk main has not been promoted. The SDK1 package requires this
-matching host, even if an unrelated build reports the same `2.0.3` version.
+runtime bytes. Skulk 2.5.0 is the first stable release that includes this host.
 
 On the installed Linux ARM64 packaged host, 0.7.1 passes real Chat continuation,
 API function-call/result, PNG input and strict JSON-schema checks. After an

@@ -8,7 +8,7 @@ Use OpenAI models in Skulk Chat and applications connected to Skulk's unified AP
 
 **Start here:** [Install and connect](getting-started.md). Already connected? [Choose models and defaults](settings.md), [use Chat](chat.md), or [connect another application](api.md).
 
-> **Check your release channel.** The original native preview is 0.6.3; the SDK1 preview is 0.7.1. They require their matching experimental Skulk hosts. This is not a stable Skulk release. Check [compatibility](compatibility.md) and the Store listing before installing; a version number alone is not enough.
+> **Check your Skulk version.** The current Store release is 0.7.2. It requires Skulk 2.5.0 or later, the first stable Skulk release that includes the SDK1 capability host. The earlier 0.6.3 and 0.7.1 previews required matching experimental Skulk hosts. Check [compatibility](compatibility.md) and the Store listing before installing.
 
 [![The Integrator Connection page showing a connected account and available models](images/connection.jpg)](images/connection.jpg)
 
