@@ -195,6 +195,7 @@ async def connect(
     )
     query = urlencode(
         {
+            "iss": ISSUER,
             "state": issuer.attempt.state.get_secret_value(),
             "code": "synthetic-code",
             "client_id": "oaiapp_test",
@@ -352,6 +353,7 @@ async def test_disconnect_fences_pending_first_authorization(tmp_path: Path) -> 
             issuer.attempt,
             urlencode(
                 {
+                    "iss": ISSUER,
                     "state": issuer.attempt.state.get_secret_value(),
                     "code": "synthetic-code",
                     "client_id": "oaiapp_test",
@@ -396,6 +398,7 @@ async def test_callback_is_single_use_and_state_is_checked_before_http(
     assert issuer.requests == []
     query = urlencode(
         {
+            "iss": ISSUER,
             "state": attempt.state.get_secret_value(),
             "code": "x",
             "client_id": "oaiapp_test",
@@ -440,6 +443,38 @@ def test_loose_permissions_and_symlink_are_refused(tmp_path: Path) -> None:
         CredentialStore(link)
 
 
+@pytest.mark.parametrize(
+    "suffix",
+    [
+        "",
+        "&iss=",
+        "&iss=https://auth.openai.com/",
+        "&iss=https://auth.openai.com.example.org",
+        "&iss=https://auth.openai.com&iss=https://auth.openai.com",
+        "&iss=https://auth.openai.com&extra=value",
+    ],
+)
+async def test_invalid_callback_issuer_never_starts_exchange(
+    tmp_path: Path,
+    suffix: str,
+) -> None:
+    manager, issuer, _ = setup(tmp_path)
+    attempt = await manager.begin("http://127.0.0.1:1455/auth/callback")
+    issuer.attempt = attempt
+    query = urlencode(
+        {
+            "state": attempt.state.get_secret_value(),
+            "code": "synthetic-code",
+            "client_id": "oaiapp_test",
+        }
+    )
+    with pytest.raises(AuthFailure, match="invalid_callback"):
+        await manager.complete(attempt, query + suffix)
+    assert issuer.requests == []
+    assert manager.client.is_pending(attempt)
+    assert manager.store.load() is None
+
+
 async def test_real_loopback_callback_keeps_tokens_out_of_browser_response(
     tmp_path: Path,
 ) -> None:
@@ -462,12 +497,15 @@ async def test_real_loopback_callback_keeps_tokens_out_of_browser_response(
         assert malformed.status_code == 400
         query = urlencode(
             {
+                "iss": ISSUER,
                 "state": issuer.attempt.state.get_secret_value(),
                 "code": "synthetic-code",
                 "client_id": "oaiapp_test",
             }
         )
-        callback = await browser.get(listener.redirect_uri + "?" + query)
+        callback = await browser.get(
+            listener.redirect_uri + "?" + query + "&scope=openid%20profile"
+        )
     assert (await listener.wait()).state == "authorized"
     assert callback.status_code == 200
     assert "synthetic" not in callback.text
@@ -504,6 +542,7 @@ async def test_consent_denial_is_terminal_without_code_exchange(tmp_path: Path) 
     assert listener.attempt is not None
     query = urlencode(
         {
+            "iss": ISSUER,
             "state": listener.attempt.state.get_secret_value(),
             "error": "access_denied",
         }
@@ -535,7 +574,13 @@ async def test_stale_refresh_failure_cannot_disconnect_reauthorized_session(
     )
     await manager.complete(
         issuer.attempt,
-        urlencode({"state": issuer.attempt.state.get_secret_value(), "code": "new"}),
+        urlencode(
+            {
+                "iss": ISSUER,
+                "state": issuer.attempt.state.get_secret_value(),
+                "code": "new",
+            }
+        ),
     )
     issuer.failure = "revoked"
     issuer.release.set()

@@ -254,6 +254,7 @@ class OAuthClient:
                     "state",
                     "client_id",
                     "scope",
+                    "iss",
                     "error",
                     "error_description",
                 }
@@ -264,6 +265,10 @@ class OAuthClient:
             expected_state = attempt.state.get_secret_value()
             if not hmac.compare_digest(returned_state, expected_state):
                 raise AuthFailure("state_mismatch")
+            # This fixed provider advertises RFC 9207 issuer identification.
+            # Never use the returned issuer to select a token endpoint.
+            if values.get("iss") != [ISSUER]:
+                raise AuthFailure("invalid_callback")
             saved = self._pending.pop(expected_state, None)
             if saved is not attempt or attempt.expires_at <= self.clock():
                 raise AuthFailure("invalid_callback")
