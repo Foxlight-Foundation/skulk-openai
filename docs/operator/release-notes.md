@@ -3,6 +3,13 @@ title: Release notes
 sidebar_position: 11
 ---
 
+## 0.7.3 (unreleased)
+
+- Fixes a ChatGPT sign-in failure where the browser reported “Connection was
+  not completed” after consent. The Integrator checks the authorization response
+  issuer against OpenAI before exchanging the code. Start a new sign-in after
+  updating. Existing connections do not need to be removed.
+
 ## 0.7.2
 
 - Requires Skulk 2.5.0 or later, the first stable Skulk release with the SDK1

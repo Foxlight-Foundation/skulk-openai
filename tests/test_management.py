@@ -13,6 +13,7 @@ import httpx
 import pytest
 from pydantic import JsonValue, TypeAdapter
 
+from skulk_openai.auth_contracts import ISSUER
 from skulk_openai.capability import InferenceCapability
 from skulk_openai.management import ManagementServer
 from skulk_openai.oauth import AuthorizationAttempt
@@ -316,6 +317,7 @@ async def test_web_consent_uses_existing_verified_loopback_flow(
             assert redirect.status_code == 302
             query = urlencode(
                 {
+                    "iss": ISSUER,
                     "state": attempt.state.get_secret_value(),
                     "code": "synthetic-code",
                     "client_id": "oaiapp_test",
